@@ -32,7 +32,7 @@ export class PF2eContextProvider implements RollContextProvider {
     }
 
     // Check active check context from Check.roll wrapper
-    const activeCheck = getPf2eActiveCheckContext();
+    const activeCheck = getPf2eActiveCheckContext(actor);
     if (activeCheck && !(roll as any)._pf2eContext) {
       (roll as any)._pf2eContext = activeCheck;
     }

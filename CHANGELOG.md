@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GM / NPC Roll Interception (optional):** New client setting `interceptGmRolls` (default off) prompts for physical dice on NPC and actor-less GM rolls too.
 - **Secret Roll Interception (optional):** New client setting `interceptSecretRolls` (default off) prompts for physical dice on secret, blind, GM-only and self rolls too.
 
+### Fixed
+
+- **Digital Fallback Deadlock:** Digital fallbacks (resolver error or digital choice) now evaluate non-interactively so sub-rolls no longer wait on the prompt queue held by their parent roll.
+- **Overlapping PF2e/SF2e Checks:** Concurrent `Check.roll` calls now track their own context and are matched by actor, instead of overwriting or clearing each other's context.
+- **Preview Rolls:** Rolls evaluated with `minimize` or `maximize` are never intercepted.
+
 ## [1.0.13] - 2026-09-24
 
 ### Added

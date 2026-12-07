@@ -33,6 +33,11 @@ export async function interceptRollEvaluation(
   wrapped: (opts?: any) => Promise<any>,
   options: Record<string, any> = {}
 ): Promise<any> {
+  // Preview rolls (minimize/maximize) never need physical dice
+  if (options.minimize || options.maximize) {
+    return wrapped(options);
+  }
+
   // Skip sub-rolls evaluated as part of a parent roll (M4)
   if ((roll as any)._root && (roll as any)._root !== roll) {
     return wrapped(options);
@@ -67,12 +72,12 @@ export async function interceptRollEvaluation(
     } catch (err) {
       console.error(`[${MODULE_ID}] Error during physical roll interception:`, err);
       // On resolver error, fall back to digital roll rather than breaking the game
-      return await wrapped(options);
+      return await wrapped({ ...options, allowInteractive: false });
     }
 
     if (resolution.isDigital || !resolution.values) {
-      // GM selected digital roll fallback
-      return await wrapped(options);
+      // GM selected digital roll fallback; non-interactive so sub-rolls do not re-enter the queue
+      return await wrapped({ ...options, allowInteractive: false });
     }
 
     // Inject physical values into DiceTerms
@@ -142,18 +147,32 @@ export function registerInterception(): void {
   }
 }
 
-let activeCheckContext: any = null;
+const activeCheckContexts: any[] = [];
 
-export function getPf2eActiveCheckContext(): any {
-  return activeCheckContext;
+export function getPf2eActiveCheckContext(actor?: any): any {
+  if (activeCheckContexts.length === 0) return null;
+  if (activeCheckContexts.length === 1) return activeCheckContexts[0];
+  if (!actor) return null;
+  return (
+    activeCheckContexts.find((ctx) => {
+      const a = ctx?.actor;
+      if (!a) return false;
+      return (actor.uuid && a.uuid === actor.uuid) || (actor.id && a.id === actor.id);
+    }) ?? null
+  );
 }
 
 export function setPf2eActiveCheckContext(context: any): void {
-  activeCheckContext = context;
+  activeCheckContexts.push(context);
 }
 
-export function clearPf2eActiveCheckContext(): void {
-  activeCheckContext = null;
+export function clearPf2eActiveCheckContext(context?: any): void {
+  if (context === undefined) {
+    activeCheckContexts.length = 0;
+    return;
+  }
+  const idx = activeCheckContexts.lastIndexOf(context);
+  if (idx !== -1) activeCheckContexts.splice(idx, 1);
 }
 
 export function registerInitiativeInterception(): void {
@@ -224,7 +243,7 @@ export function registerInitiativeInterception(): void {
             try {
               return await wrapped(check, context, event, callback);
             } finally {
-              clearPf2eActiveCheckContext();
+              clearPf2eActiveCheckContext(context);
             }
           },
           'WRAPPER'
@@ -249,7 +268,7 @@ export function registerInitiativeInterception(): void {
           try {
             return await originalCheckRoll.call(this, check, context, event, callback);
           } finally {
-            clearPf2eActiveCheckContext();
+            clearPf2eActiveCheckContext(context);
           }
         };
         (wrappedCheckRoll as any)._ppDiceWrapped = true;

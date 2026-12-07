@@ -184,9 +184,25 @@ describe('Dice Interceptor Engine', () => {
     const result = await interceptRollEvaluation(mockRoll, mockWrapped, { customOpt: true });
 
     expect(result).toBe('digital-fallback-result');
-    expect(mockWrapped).toHaveBeenCalledWith({ customOpt: true });
+    expect(mockWrapped).toHaveBeenCalledWith({ customOpt: true, allowInteractive: false });
     expect(d20Term._evaluated).toBeUndefined();
     expect(mockRoll.options?.[FLAGS.PHYSICAL_ROLL]).toBeUndefined();
+  });
+
+  it('bypasses interception for minimize/maximize preview rolls', async () => {
+    const spy = vi.spyOn(contextManager, 'shouldIntercept').mockReturnValue({
+      intercept: true,
+      context: { isPlayer: true, isSecret: false },
+    });
+    const mockRoll: any = { formula: '1d20', terms: [{ faces: 20, number: 1 }] };
+
+    for (const opts of [{ minimize: true }, { maximize: true }]) {
+      const mockWrapped = vi.fn().mockResolvedValue('preview');
+      const result = await interceptRollEvaluation(mockRoll, mockWrapped, opts);
+      expect(result).toBe('preview');
+      expect(mockWrapped).toHaveBeenCalledWith(opts);
+    }
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('processes sequential roll requests in order without collision', async () => {
@@ -236,7 +252,7 @@ describe('Dice Interceptor Engine', () => {
     const result = await interceptRollEvaluation(mockRoll, mockWrapped, { customOpt: 'abc' });
 
     expect(result).toBe('digital-fallback-result');
-    expect(mockWrapped).toHaveBeenCalledWith({ customOpt: 'abc' });
+    expect(mockWrapped).toHaveBeenCalledWith({ customOpt: 'abc', allowInteractive: false });
     expect(consoleSpy).toHaveBeenCalled();
     expect(mockRoll.options?.[FLAGS.PHYSICAL_ROLL]).toBeUndefined();
   });
@@ -549,6 +565,54 @@ describe('Initiative Interception & Check Context', () => {
     const testCtx = { test: 123 };
     setPf2eActiveCheckContext(testCtx);
     expect(getPf2eActiveCheckContext()).toBe(testCtx);
+    clearPf2eActiveCheckContext();
+    expect(getPf2eActiveCheckContext()).toBeNull();
+  });
+
+  it('keeps overlapping Check.roll contexts independent', async () => {
+    const ctxA: any = { actor: { id: 'a', uuid: 'Actor.a' } };
+    const ctxB: any = { actor: { id: 'b', uuid: 'Actor.b' } };
+    let releaseB: () => void = () => {};
+    const gateB = new Promise<void>((r) => (releaseB = r));
+    let seenAfterAFinished: any = null;
+
+    (globalThis as any).game = {
+      pf2e: {
+        Check: {
+          roll: async (_check: any, ctx: any) => {
+            if (ctx === ctxB) {
+              await gateB;
+              seenAfterAFinished = getPf2eActiveCheckContext();
+            }
+            return {};
+          },
+        },
+      },
+    };
+    registerInitiativeInterception();
+
+    const pB = (globalThis as any).game.pf2e.Check.roll({}, ctxB);
+    await (globalThis as any).game.pf2e.Check.roll({}, ctxA);
+    releaseB();
+    await pB;
+
+    expect(seenAfterAFinished).toBe(ctxB);
+    expect(getPf2eActiveCheckContext()).toBeNull();
+  });
+
+  it('looks up the in-flight check context by actor when several are active', () => {
+    const ctxA: any = { actor: { id: 'a', uuid: 'Actor.a' } };
+    const ctxB: any = { actor: { id: 'b', uuid: 'Actor.b' } };
+    setPf2eActiveCheckContext(ctxA);
+    setPf2eActiveCheckContext(ctxB);
+
+    expect(getPf2eActiveCheckContext()).toBeNull();
+    expect(getPf2eActiveCheckContext({ uuid: 'Actor.a' })).toBe(ctxA);
+    expect(getPf2eActiveCheckContext({ id: 'b' })).toBe(ctxB);
+    expect(getPf2eActiveCheckContext({ id: 'zzz' })).toBeNull();
+
+    clearPf2eActiveCheckContext(ctxA);
+    expect(getPf2eActiveCheckContext()).toBe(ctxB);
     clearPf2eActiveCheckContext();
     expect(getPf2eActiveCheckContext()).toBeNull();
   });

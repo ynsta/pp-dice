@@ -47,3 +47,24 @@ secret/blind rolls. Both options are off by default, so existing behaviour is un
 ## Verification
 
 `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`.
+
+## Part 2: review fixes (same release)
+
+1. **Digital fallback deadlock** (`src/core/interceptor.ts`). In the digital fallback paths
+   (resolver error, `resolution.isDigital`), the roll is evaluated with the caller's options while
+   the queue slot is still held. A sub-roll evaluated inside it that gets intercepted awaits the
+   queue held by its own parent: deadlock. Fix: evaluate digital fallbacks with
+   `{ ...options, allowInteractive: false }` (sub-rolls then bypass via `shouldIntercept`).
+2. **Shared PF2e check context** (`src/core/interceptor.ts`, `src/providers/pf2e.ts`). One global
+   `activeCheckContext` is overwritten by concurrent `Check.roll` calls and cleared by whichever
+   finishes first. Fix: keep a list of in-flight contexts; `Check.roll` wrappers push their own
+   context and remove exactly that one in `finally`. `getPf2eActiveCheckContext(actor?)` returns
+   the only context when one is in flight; when several are in flight it returns the one whose
+   `actor` matches the given actor (by `uuid` or `id`), else `null`. Keep
+   `setPf2eActiveCheckContext` / `clearPf2eActiveCheckContext` exported (clear with no argument
+   empties the list) so existing tests keep working.
+3. **Preview rolls** (`src/core/interceptor.ts`): rolls evaluated with `options.minimize` or
+   `options.maximize` are never intercepted.
+
+Each fix gets a failing test first. Spec/design docs and CHANGELOG `[Unreleased]` ("### Fixed")
+updated.

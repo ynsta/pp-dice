@@ -61,9 +61,9 @@ For the best in-person setup:
 
 The module automatically identifies who is rolling:
 
-- **Pathfinder 2e**: Any character placed in the active Party sheet or allied with the party is treated as a player.
-- **Other systems**: Any actor owned by a player is recognized as a player character.
-- **Monsters & NPCs**: Never intercepted. Enemy rolls evaluate digitally without interruption.
+- **Pathfinder 2e / Starfinder 2e**: Any character placed in the active Party sheet or allied with the party is treated as a player.
+- **Other systems**: Any actor owned by a player, or of type `character`, is recognized as a player character.
+- **Monsters & NPCs**: Roll digitally by default. Enable **Intercept GM / NPC Rolls** to enter physical dice for them too.
 
 ### Selective Interception Rules
 
@@ -72,7 +72,7 @@ The module automatically identifies who is rolling:
                       │   Action / Roll Made   │
                       └───────────┬────────────┘
                                   │
-                   Is Player Actor & Enabled?
+        Player actor, or "Intercept GM / NPC Rolls" on?
                                   │
                  ┌────────────────┴────────────────┐
                  │ YES                             │ NO (NPC / Monster)
@@ -82,20 +82,34 @@ The module automatically identifies who is rolling:
          ┌───────┴────────┐
          │ NO             │ YES
          ▼                ▼
-    GM Input Modal   Digital Roll
-   (Physical Dice)  (Keeps Secret)
+    GM Input Modal   "Intercept Secret Rolls" on?
+   (Physical Dice)        │
+                  ┌───────┴────────┐
+                  │ YES            │ NO
+                  ▼                ▼
+            GM Input Modal    Digital Roll
+           (Physical Dice)   (Keeps Secret)
 ```
 
 - **Public Player Rolls** (Attacks, Saves, Skills, Perception, Damage) $\rightarrow$ **Intercepted**. The GM dialog pops up immediately to enter physical dice.
-- **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception, Sense Motive) $\rightarrow$ **Digital Roll**. Evaluated with standard digital RNG so neither the GM nor players accidentally reveal secret information.
-- **NPC & Monster Rolls** $\rightarrow$ **Digital Roll**. Enemy turns remain instant and automated.
+- **Initiative**: Player character initiative from the Combat Tracker ("Roll All", "Roll PCs", or combatant d20) and character sheets is intercepted. Player prompts are queued in order; NPCs roll instantly unless GM / NPC interception is enabled.
+- **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception, Sense Motive) $\rightarrow$ **Digital by default**, so nobody accidentally reveals secret information. Enable **Intercept Secret Rolls** to roll them physically (behind the GM screen, for example). Also works with Recall Knowledge from the PF2e HUD module: one prompt for the d20 only.
+- **NPC & Monster Rolls** $\rightarrow$ **Digital by default**. Enemy turns stay instant and automated unless **Intercept GM / NPC Rolls** is enabled.
+- **Never intercepted**: inline rolls in journals and descriptions (`[[1d20]]`), and internal rolls a module makes only to compute modifiers.
 
-Two optional client settings (both off by default) extend interception:
+### Settings
 
-- **Intercept GM / NPC Rolls** (`interceptGmRolls`): NPC rolls and rolls with no actor (such as a GM `/r 1d20`) also open the dialog.
-- **Intercept Secret Rolls** (`interceptSecretRolls`): secret, blind, GM-only and self rolls also open the dialog. A secret NPC roll needs both settings.
+All settings are per client: set them on the GM's machine (**Game Settings** $\rightarrow$ **Configure Settings** $\rightarrow$ **Physical Play Dice**).
 
-Internal non-interactive evaluations (`allowInteractive: false`) are never intercepted.
+| Setting                    | Default | Effect                                                                 |
+| -------------------------- | ------- | ---------------------------------------------------------------------- |
+| Physical Dice Interception | On      | Master switch (also `Alt+P` and the toolbar button).                   |
+| Intercept GM / NPC Rolls   | Off     | Also prompt for NPC rolls and GM rolls with no actor (e.g. `/r 1d20`). |
+| Intercept Secret Rolls     | Off     | Also prompt for secret, blind, GM-only and self rolls.                 |
+| Show Physical Roll Badge   | On      | Show the "Physical" badge on chat cards.                               |
+| Animate 3D Dice            | On      | Dice So Nice animation landing on the entered result.                  |
+
+A secret NPC roll needs both **Intercept GM / NPC Rolls** and **Intercept Secret Rolls**.
 
 ---
 
@@ -150,7 +164,15 @@ When a roll is completed using physical dice, a discrete **`Physical`** (or **`D
 1. Verify that **Physical Play Dice** is enabled in **Manage Modules**.
 2. Press `Alt+P` or check the toolbar icon to ensure interception is **Active**.
 3. In Pathfinder 2e, make sure the player character is added to the active **Party** sheet.
-4. Check if the roll was secret or blind (secret rolls deliberately bypass the dialog to avoid spoiling results).
+4. Secret or blind roll? Those roll digitally unless **Intercept Secret Rolls** is enabled.
+
+#### The dialog does not open for NPC or GM rolls?
+
+Enable **Intercept GM / NPC Rolls** in the module settings (off by default).
+
+#### PF2e HUD Recall Knowledge does not prompt?
+
+Enable **Intercept Secret Rolls**, and select the character's token before rolling: PF2e HUD does not attach the actor to its d20, so `pp-dice` uses the selected token.
 
 #### What if a player wants to roll digitally?
 

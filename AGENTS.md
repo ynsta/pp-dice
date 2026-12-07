@@ -118,7 +118,7 @@ Dev tasks beyond trivial one-file edits: delegate to subagent. Two rules:
 
 | Zone                | Purpose                                                 | Read when                        | Update when                               |
 | ------------------- | ------------------------------------------------------- | -------------------------------- | ----------------------------------------- |
-| `docs/dev/`         | Developer setup: WSL, Windows Foundry sync, build, test | Setting up dev environment       | Developer-facing setup changes            |
+| `docs/dev/`         | Developer setup: WSL, local Foundry server, build, test | Setting up dev environment       | Developer-facing setup changes            |
 | `docs/spec/`        | Current-state behaviour specs — testable WHAT           | Understanding expected behaviour | Behaviour change (in-place update)        |
 | `docs/design/`      | Current-state architecture — HOW                        | Understanding the design         | Any architecture change (in-place update) |
 | `docs/adr/`         | Immutable architectural decision records                | Tracing a decision               | Genuine arch decision only (see gate)     |

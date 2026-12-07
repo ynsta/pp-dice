@@ -4,5 +4,5 @@ Developer-facing environment, setup, and workflow documentation.
 
 | Document                                           | Purpose                                                                      |
 | -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [wsl-windows-workflow.md](wsl-windows-workflow.md) | Guide for developing in WSL with live synchronization to Windows Foundry VTT |
+| [local-foundry-server.md](local-foundry-server.md) | Local Foundry VTT Node.js dev server in WSL with live module synchronization |
 | [release.md](release.md)                           | Release workflow, Foundry package registry publication and release token     |

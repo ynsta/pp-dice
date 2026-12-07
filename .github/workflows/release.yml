@@ -63,6 +63,19 @@ jobs:
       - name: Build module
         run: npm run build
 
+      - name: Pin download URL to this release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "dist/module.json";
+            const mod = JSON.parse(fs.readFileSync(file, "utf8"));
+            mod.download = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${process.env.TAG}/module.zip`;
+            fs.writeFileSync(file, JSON.stringify(mod, null, 2) + "\n");
+            console.log(`download: ${mod.download}`);
+          '
+
       - name: Create module.zip
         working-directory: dist
         run: zip -r ../module.zip *
@@ -74,3 +87,14 @@ jobs:
             dist/module.json
             module.zip
           generate_release_notes: true
+
+      - name: Publish to Foundry VTT package registry
+        env:
+          FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$FOUNDRY_RELEASE_TOKEN" ]; then
+            echo "::warning::FOUNDRY_RELEASE_TOKEN secret not set, skipping Foundry publication"
+            exit 0
+          fi
+          node scripts/publish-foundry.mjs

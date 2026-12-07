@@ -1,0 +1,47 @@
+name: Publish to Foundry VTT
+
+# Manual (re)publication of an existing GitHub release to the Foundry VTT package registry,
+# e.g. to backfill a version or to validate the token with a dry run.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (e.g. v1.0.15)'
+        required: true
+      dry_run:
+        description: 'Validate only, do not save'
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.tag }}
+          sparse-checkout: |
+            src/module.json
+            scripts/publish-foundry.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch publish script from default branch
+        if: ${{ hashFiles('scripts/publish-foundry.mjs') == '' }}
+        run: |
+          mkdir -p scripts
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.repository.default_branch }}/scripts/publish-foundry.mjs" -o scripts/publish-foundry.mjs
+
+      - name: Setup Node.js
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: 22
+
+      - name: Publish
+        env:
+          FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/publish-foundry.mjs

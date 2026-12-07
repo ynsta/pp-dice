@@ -1,5 +1,9 @@
 import { FLAGS, MODULE_ID, SETTINGS } from './constants';
-import { registerInterception, registerInitiativeInterception } from './core/interceptor';
+import {
+  registerInterception,
+  registerInitiativeInterception,
+  registerNoPromptZones,
+} from './core/interceptor';
 import { registerKeybindings, registerSceneControls } from './ui/controls';
 import { renderChatBadge } from './ui/chat-badge';
 import './styles/pp-dice.css';
@@ -67,6 +71,7 @@ Hooks?.once('init', () => {
 
   // Register roll and initiative interception
   registerInterception();
+  registerNoPromptZones();
   registerInitiativeInterception();
 });
 

@@ -185,4 +185,39 @@ describe('PF2e & SF2e Context Provider', () => {
     expect(ctx?.action).toBe('initiative');
     expect(ctx?.title).toBe('Operative — Initiative');
   });
+  it('matches the in-flight check context by roll identifier and type', () => {
+    const provider = new PF2eContextProvider();
+    const actorA = { id: 'a', uuid: 'Actor.a', name: 'A', type: 'character' };
+    const actorB = { id: 'b', uuid: 'Actor.b', name: 'B', type: 'character' };
+    const ctxA = { actor: actorA, identifier: 'Actor.a', type: 'skill-check' };
+    const ctxB = { actor: actorB, identifier: 'Actor.b', type: 'skill-check' };
+    setPf2eActiveCheckContext(ctxA);
+    setPf2eActiveCheckContext(ctxB);
+
+    const roll: any = {
+      formula: '1d20',
+      data: {},
+      options: { identifier: 'Actor.b', type: 'skill-check' },
+    };
+    const ctx = provider.resolveContext(roll);
+    expect(roll._pf2eContext).toBe(ctxB);
+    expect(ctx?.actor).toBe(actorB);
+  });
+
+  it('re-queries the check context by actor once the actor is found by a later fallback', () => {
+    const provider = new PF2eContextProvider();
+    const actorA = { id: 'a', uuid: 'Actor.a', name: 'A', type: 'character' };
+    const actorB = { id: 'b', uuid: 'Actor.b', name: 'B', type: 'character' };
+    const ctxA = { actor: actorA, messageMode: 'public' };
+    const ctxB = { actor: actorB, messageMode: 'gm' };
+    setPf2eActiveCheckContext(ctxA);
+    setPf2eActiveCheckContext(ctxB);
+    (globalThis as any).canvas.tokens.controlled = [{ actor: actorB }];
+
+    const roll: any = { formula: '1d20', data: {}, options: {} };
+    const ctx = provider.resolveContext(roll);
+    expect(ctx?.actor).toBe(actorB);
+    expect(roll._pf2eContext).toBe(ctxB);
+    expect(ctx?.isSecret).toBe(true);
+  });
 });

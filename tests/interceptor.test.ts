@@ -8,6 +8,8 @@ import {
   setPf2eActiveCheckContext,
   clearPf2eActiveCheckContext,
   getResolvingDepth,
+  getNoPromptDepth,
+  registerNoPromptZones,
 } from '../src/core/interceptor';
 import { contextManager } from '../src/core/context-manager';
 import { PPDiceResolver } from '../src/ui/pp-dice-resolver';
@@ -335,12 +337,13 @@ describe('Dice Interceptor Engine', () => {
       .spyOn(PPDiceResolver.prototype, 'awaitInput')
       .mockResolvedValue({ isDigital: false, values: valuesMap });
 
-    // Sub-roll that would otherwise be intercepted (no _root, interactive options)
+    // Sub-roll that would otherwise be intercepted (no _root); it inherits the parent's
+    // non-interactive options
     const subRoll: any = { formula: '1d6', terms: [{ faces: 6, number: 1 }] };
     const subWrapped = vi.fn().mockResolvedValue('sub-result');
 
     const parentWrapped = vi.fn().mockImplementation(async () => {
-      const sub = await interceptRollEvaluation(subRoll, subWrapped, {});
+      const sub = await interceptRollEvaluation(subRoll, subWrapped, { allowInteractive: false });
       return { total: 12, sub };
     });
 
@@ -359,9 +362,52 @@ describe('Dice Interceptor Engine', () => {
       clearTimeout(timer);
     }
 
-    expect(subWrapped).toHaveBeenCalledWith({});
+    expect(subWrapped).toHaveBeenCalledWith({ allowInteractive: false });
     expect(shouldInterceptSpy).toHaveBeenCalledOnce();
     expect(awaitInputSpy).toHaveBeenCalledOnce();
+    expect(getResolvingDepth()).toBe(0);
+  });
+
+  it('still prompts for an unrelated interactive roll while a parent roll is being resolved', async () => {
+    const shouldInterceptSpy = vi.spyOn(contextManager, 'shouldIntercept').mockReturnValue({
+      intercept: true,
+      context: { isPlayer: true, isSecret: false },
+    });
+    const awaitInputSpy = vi
+      .spyOn(PPDiceResolver.prototype, 'awaitInput')
+      .mockResolvedValue({ isDigital: true });
+
+    let releaseParent: () => void = () => {};
+    const parentGate = new Promise<void>((r) => (releaseParent = r));
+    let depthInsideParent = -1;
+    const parentWrapped = vi.fn().mockImplementation(async () => {
+      depthInsideParent = getResolvingDepth();
+      await parentGate;
+      return 'parent';
+    });
+    const parentRoll: any = { formula: '1d20', terms: [{ faces: 20, number: 1 }] };
+    const pParent = interceptRollEvaluation(parentRoll, parentWrapped);
+
+    // Let the parent reach its native evaluation (resolvingDepth > 0)
+    await vi.waitFor(() => expect(parentWrapped).toHaveBeenCalled());
+    expect(depthInsideParent).toBe(1);
+
+    const otherRoll: any = { formula: '1d8', terms: [{ faces: 8, number: 1 }] };
+    const otherWrapped = vi.fn().mockResolvedValue('other');
+    let pOther: Promise<any>;
+    try {
+      pOther = interceptRollEvaluation(otherRoll, otherWrapped, {});
+
+      // Not bypassed: it went through shouldIntercept and waits for the queue
+      expect(shouldInterceptSpy).toHaveBeenCalledTimes(2);
+      expect(otherWrapped).not.toHaveBeenCalled();
+    } finally {
+      releaseParent();
+    }
+    expect(await pParent).toBe('parent');
+    expect(await pOther).toBe('other');
+    expect(awaitInputSpy).toHaveBeenCalledTimes(2);
+    expect(otherWrapped).toHaveBeenCalledWith({ allowInteractive: false });
     expect(getResolvingDepth()).toBe(0);
   });
 
@@ -684,6 +730,27 @@ describe('Initiative Interception & Check Context', () => {
     expect(getPf2eActiveCheckContext()).toBeNull();
   });
 
+  it('matches the in-flight check context by roll identifier (and type) before actor', () => {
+    const actor = { id: 'a', uuid: 'Actor.a' };
+    const ctxSkill: any = { actor, identifier: 'Actor.a', type: 'skill-check' };
+    const ctxSave: any = { actor, identifier: 'Actor.a', type: 'saving-throw' };
+    const ctxOther: any = { actor: { id: 'b', uuid: 'Actor.b' }, identifier: 'Actor.b' };
+    setPf2eActiveCheckContext(ctxSkill);
+    setPf2eActiveCheckContext(ctxSave);
+    setPf2eActiveCheckContext(ctxOther);
+
+    const roll = (options: Record<string, any>) => ({ options });
+    expect(getPf2eActiveCheckContext(undefined, roll({ identifier: 'Actor.b' }))).toBe(ctxOther);
+    expect(
+      getPf2eActiveCheckContext(undefined, roll({ identifier: 'Actor.a', type: 'saving-throw' }))
+    ).toBe(ctxSave);
+    // Type not defined on the roll: first identifier match
+    expect(getPf2eActiveCheckContext(undefined, roll({ identifier: 'Actor.a' }))).toBe(ctxSkill);
+    // No identifier match: actor fallback, else null
+    expect(getPf2eActiveCheckContext({ id: 'b' }, roll({ identifier: 'Item.x' }))).toBe(ctxOther);
+    expect(getPf2eActiveCheckContext(undefined, roll({ identifier: 'Item.x' }))).toBeNull();
+  });
+
   it('allows multiple calls to registerInitiativeInterception without error', () => {
     expect(() => {
       registerInitiativeInterception();
@@ -784,5 +851,153 @@ describe('Initiative Interception & Check Context', () => {
       expect.any(Function),
       'WRAPPER'
     );
+  });
+});
+
+describe('No-prompt zones (enrichHTML / Roll.simulate)', () => {
+  let enrichImpl: (...args: any[]) => Promise<any>;
+  let simulateImpl: (...args: any[]) => Promise<any>;
+
+  const installTargets = () => {
+    const TextEditor: any = {
+      enrichHTML: async function (this: any, ...args: any[]) {
+        return enrichImpl.apply(this, args);
+      },
+    };
+    const RollClass: any = {
+      simulate: async function (this: any, ...args: any[]) {
+        return simulateImpl.apply(this, args);
+      },
+    };
+    (globalThis as any).foundry = { applications: { ux: { TextEditor } } };
+    (globalThis as any).Roll = RollClass;
+    return { TextEditor, RollClass };
+  };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    delete (globalThis as any).foundry;
+    delete (globalThis as any).Roll;
+    delete (globalThis as any).libWrapper;
+  });
+
+  const interceptAll = () =>
+    vi.spyOn(contextManager, 'shouldIntercept').mockReturnValue({
+      intercept: true,
+      context: { isPlayer: true, isSecret: true },
+    });
+
+  it('does not prompt for non-interactive rolls inside enrichHTML / simulate, but does for interactive ones', async () => {
+    const shouldInterceptSpy = interceptAll();
+    const awaitInputSpy = vi
+      .spyOn(PPDiceResolver.prototype, 'awaitInput')
+      .mockResolvedValue({ isDigital: true });
+    const { TextEditor, RollClass } = installTargets();
+
+    const evaluateInside = async (opts: Record<string, any>) => {
+      expect(getNoPromptDepth()).toBe(1);
+      const roll: any = { formula: '1d20', terms: [{ faces: 20, number: 1 }] };
+      const wrapped = vi.fn().mockResolvedValue('rolled');
+      await interceptRollEvaluation(roll, wrapped, opts);
+      return wrapped;
+    };
+
+    enrichImpl = async (html: string) => {
+      const wrapped = await evaluateInside({ allowInteractive: false });
+      expect(wrapped).toHaveBeenCalledWith({ allowInteractive: false });
+      return `<p>${html}</p>`;
+    };
+    simulateImpl = async () => {
+      await evaluateInside({ allowInteractive: false });
+      return [1, 2];
+    };
+
+    registerNoPromptZones();
+
+    expect(await TextEditor.enrichHTML('[[1d20]]')).toBe('<p>[[1d20]]</p>');
+    expect(await RollClass.simulate('1d20', 2)).toEqual([1, 2]);
+    expect(shouldInterceptSpy).not.toHaveBeenCalled();
+    expect(awaitInputSpy).not.toHaveBeenCalled();
+    expect(getNoPromptDepth()).toBe(0);
+
+    // An interactive roll inside the zone is still intercepted
+    enrichImpl = async () => {
+      await evaluateInside({});
+      return 'done';
+    };
+    await TextEditor.enrichHTML('x');
+    expect(shouldInterceptSpy).toHaveBeenCalledOnce();
+    expect(awaitInputSpy).toHaveBeenCalledOnce();
+    expect(getNoPromptDepth()).toBe(0);
+  });
+
+  it('decrements the no-prompt depth when the wrapped call throws', async () => {
+    const { TextEditor } = installTargets();
+    enrichImpl = async () => {
+      throw new Error('enrich failure');
+    };
+    registerNoPromptZones();
+    await expect(TextEditor.enrichHTML('x')).rejects.toThrow('enrich failure');
+    expect(getNoPromptDepth()).toBe(0);
+  });
+
+  it('is idempotent without libWrapper and skips missing targets', () => {
+    const { TextEditor, RollClass } = installTargets();
+    registerNoPromptZones();
+    const enrich = TextEditor.enrichHTML;
+    const simulate = RollClass.simulate;
+    registerNoPromptZones();
+    expect(TextEditor.enrichHTML).toBe(enrich);
+    expect(RollClass.simulate).toBe(simulate);
+
+    delete (globalThis as any).foundry;
+    delete (globalThis as any).Roll;
+    expect(() => registerNoPromptZones()).not.toThrow();
+  });
+
+  it('registers WRAPPER wrappers with libWrapper', async () => {
+    installTargets();
+    const registered: Record<string, (...args: any[]) => any> = {};
+    (globalThis as any).libWrapper = {
+      register: vi.fn((_mod, target, fn, _type) => {
+        registered[target] = fn;
+      }),
+    };
+    registerNoPromptZones();
+
+    expect((globalThis as any).libWrapper.register).toHaveBeenCalledWith(
+      MODULE_ID,
+      'foundry.applications.ux.TextEditor.enrichHTML',
+      expect.any(Function),
+      'WRAPPER'
+    );
+    expect((globalThis as any).libWrapper.register).toHaveBeenCalledWith(
+      MODULE_ID,
+      'Roll.simulate',
+      expect.any(Function),
+      'WRAPPER'
+    );
+
+    let depthSeen = -1;
+    const wrapped = vi.fn().mockImplementation(async () => {
+      depthSeen = getNoPromptDepth();
+      return 'ok';
+    });
+    expect(await registered['Roll.simulate']!(wrapped, '1d20', 3)).toBe('ok');
+    expect(wrapped).toHaveBeenCalledWith('1d20', 3);
+    expect(depthSeen).toBe(1);
+    expect(getNoPromptDepth()).toBe(0);
+  });
+
+  it('skips silently when libWrapper refuses a target', () => {
+    (globalThis as any).libWrapper = {
+      register: vi.fn(() => {
+        throw new Error('target not found');
+      }),
+    };
+    expect(() => registerNoPromptZones()).not.toThrow();
   });
 });

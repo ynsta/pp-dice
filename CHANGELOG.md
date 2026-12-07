@@ -10,8 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Blind Rolls with Secret Interception:** Rolls evaluated non-interactively (`allowInteractive: false`, how PF2e evaluates every blind roll, e.g. Recall Knowledge from pf2e-hud) are now treated as secret and prompted when `interceptSecretRolls` is on, instead of always rolling digitally.
-- **Silent PF2e/SF2e Checks:** Checks run with `createMessage: false` (die never shown, e.g. pf2e-hud reading skill modifiers) are never intercepted.
-- **Sub-Roll Re-entrancy:** Sub-rolls evaluated while a roll is being resolved now bypass interception through an explicit resolving counter rather than relying on `allowInteractive: false`.
+- **GM Secret Checks:** PF2e/SF2e checks whose check context has a non-public `messageMode` (e.g. `"gm"` for GM secret checks) are now treated as secret, so they are prompted only when `interceptSecretRolls` is on.
+- **pf2e-hud Recall Knowledge:** Its per-skill modifier-only checks (no chat message, blind, `action:recall-knowledge`) are never intercepted, so only the shown d20 prompts. Other checks without a chat message (Craft, Repair, ...) are still intercepted.
+- **Parallel PF2e/SF2e Checks:** With several checks in flight, a roll is matched to its check context by roll identifier (and type), then by actor, instead of losing its context.
+- **Inline and Simulated Rolls:** Non-interactive rolls evaluated while enriching HTML (inline `[[1d20]]` rolls in journals and descriptions) or by `Roll.simulate` never prompt.
+- **Sub-Roll Re-entrancy:** Non-interactive sub-rolls evaluated while a roll is being resolved bypass interception through an explicit resolving counter; unrelated interactive rolls in the meantime are still prompted.
 
 ## [1.0.14] - 2026-12-07
 

@@ -16,6 +16,16 @@ export function getResolvingDepth(): number {
   return resolvingDepth;
 }
 
+// Number of in-flight calls to core functions that evaluate rolls only to render or simulate
+// them (TextEditor.enrichHTML inline rolls, Roll.simulate). Non-interactive rolls evaluated
+// while it is > 0 are never prompted.
+let noPromptDepth = 0;
+
+/** Current no-prompt depth; exposed for tests. */
+export function getNoPromptDepth(): number {
+  return noPromptDepth;
+}
+
 async function evaluateResolved(
   wrapped: (opts?: any) => Promise<any>,
   options: Record<string, any>
@@ -60,8 +70,14 @@ export async function interceptRollEvaluation(
     return wrapped(options);
   }
 
-  // Skip sub-rolls evaluated while pp-dice resolves their parent roll
-  if (resolvingDepth > 0) {
+  // Skip non-interactive sub-rolls evaluated while pp-dice resolves their parent roll
+  // (they inherit the parent's allowInteractive: false)
+  if (resolvingDepth > 0 && options.allowInteractive === false) {
+    return wrapped(options);
+  }
+
+  // Skip non-interactive rolls evaluated by enrichHTML / Roll.simulate (die never shown)
+  if (noPromptDepth > 0 && options.allowInteractive === false) {
     return wrapped(options);
   }
 
@@ -174,11 +190,83 @@ export function registerInterception(): void {
   }
 }
 
+// Static core methods that evaluate rolls without showing their dice: enrichHTML evaluates
+// inline rolls ([[1d20]]) of journals / item descriptions, Roll.simulate is a probability helper.
+const NO_PROMPT_TARGETS: { target: string; resolve: () => any; method: string }[] = [
+  {
+    target: 'foundry.applications.ux.TextEditor.enrichHTML',
+    resolve: () => (globalThis as any).foundry?.applications?.ux?.TextEditor,
+    method: 'enrichHTML',
+  },
+  {
+    target: 'Roll.simulate',
+    resolve: () => (globalThis as any).Roll,
+    method: 'simulate',
+  },
+];
+
+async function runInNoPromptZone<T>(fn: () => Promise<T>): Promise<T> {
+  noPromptDepth++;
+  try {
+    return await fn();
+  } finally {
+    noPromptDepth--;
+  }
+}
+
+export function registerNoPromptZones(): void {
+  const libWrapper = (globalThis as any).libWrapper;
+
+  for (const { target, resolve, method } of NO_PROMPT_TARGETS) {
+    try {
+      const owner = resolve();
+      if (typeof owner?.[method] !== 'function') continue;
+
+      if (libWrapper) {
+        libWrapper.register(
+          MODULE_ID,
+          target,
+          async function (this: any, wrapped: any, ...args: any[]) {
+            return runInNoPromptZone(() => wrapped(...args));
+          },
+          'WRAPPER'
+        );
+      } else if (!owner[method]._ppDiceWrapped) {
+        const original = owner[method];
+        const wrappedMethod = async function (this: any, ...args: any[]) {
+          return runInNoPromptZone(() => original.apply(this, args));
+        };
+        (wrappedMethod as any)._ppDiceWrapped = true;
+        owner[method] = wrappedMethod;
+      }
+    } catch {
+      // Target missing or already registered: skip silently
+    }
+  }
+}
+
 const activeCheckContexts: any[] = [];
 
-export function getPf2eActiveCheckContext(actor?: any): any {
+/**
+ * Returns the in-flight PF2e/SF2e check context a roll belongs to.
+ * One context in flight: that one. Several: first context whose identifier matches
+ * roll.options.identifier (and type, when both are defined), else the one of `actor`, else null.
+ */
+export function getPf2eActiveCheckContext(actor?: any, roll?: any): any {
   if (activeCheckContexts.length === 0) return null;
   if (activeCheckContexts.length === 1) return activeCheckContexts[0];
+
+  const identifier = roll?.options?.identifier;
+  if (identifier !== undefined && identifier !== null) {
+    const type = roll?.options?.type;
+    const byIdentifier = activeCheckContexts.find(
+      (ctx) =>
+        ctx?.identifier === identifier &&
+        (type === undefined || ctx?.type === undefined || ctx.type === type)
+    );
+    if (byIdentifier) return byIdentifier;
+  }
+
   if (!actor) return null;
   return (
     activeCheckContexts.find((ctx) => {

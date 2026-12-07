@@ -26,8 +26,8 @@ While **system-agnostic** (supporting core Foundry rolls on any system), `pp-dic
 - **Initiative Interception**: Intercepts player character initiative rolls from the Combat Tracker ("Roll All", "Roll PCs", or token tracker icons) and character sheets. Prompts for player physical rolls sequentially, while letting NPC monsters roll instantly via digital RNG without GM interruption.
 - **Selective Interception**:
   - **Public Player Rolls** (Attacks, Saves, Skills, Perception, Initiative, Damage) $\rightarrow$ Fast popup on GM screen to input physical dice.
-  - **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception) $\rightarrow$ Automatically rolls digital RNG (keeps results hidden).
-  - **NPC & Monster Rolls** $\rightarrow$ Automatically rolls digital RNG.
+  - **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception) $\rightarrow$ Automatically rolls digital RNG (keeps results hidden), unless **Intercept Secret Rolls** is enabled.
+  - **NPC & Monster Rolls** $\rightarrow$ Automatically rolls digital RNG, unless **Intercept GM / NPC Rolls** is enabled.
 - **Keyboard-First Dialog**:
   - Automatically focuses the primary die input.
   - Press `Enter` with values to confirm physical roll.

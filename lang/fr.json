@@ -2,6 +2,10 @@
   "PP_DICE": {
     "Enabled": "Interception des dés physiques",
     "EnabledHint": "Intercepte automatiquement les jets de dés publics des joueurs pour demander la saisie manuelle.",
+    "InterceptGmRolls": "Intercepter les jets du MJ / PNJ",
+    "InterceptGmRollsHint": "Demande aussi la saisie des dés physiques pour les jets du MJ et des PNJ (y compris sans acteur). Les jets secrets restent numériques sauf si l'option ci-dessous est activée.",
+    "InterceptSecretRolls": "Intercepter les jets secrets",
+    "InterceptSecretRollsHint": "Demande aussi la saisie des dés physiques pour les jets secrets, aveugles, MJ uniquement et privés.",
     "ShowChatBadge": "Afficher le badge de dé physique",
     "ShowChatBadgeHint": "Affiche un badge 'Dés physiques' dans l'en-tête des messages de chat pour les jets réels.",
     "AnimateDSN": "Animer les dés 3D",

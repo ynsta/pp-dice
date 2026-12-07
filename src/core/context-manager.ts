@@ -57,10 +57,25 @@ export class ContextManager {
       };
     }
 
+    // Non-interactive evaluations (sub-rolls, already fulfilled rolls) never prompt.
+    if (options?.allowInteractive === false) {
+      return {
+        intercept: false,
+        context: { isPlayer: false, isSecret: false },
+      };
+    }
+
     const context = this.resolve(roll, options);
 
-    // Prompt if and only if it's a player character AND not secret/blind
-    const intercept = context.isPlayer && !context.isSecret;
+    const interceptGmRolls = game?.settings?.get(MODULE_ID, SETTINGS.INTERCEPT_GM_ROLLS) ?? false;
+    const interceptSecretRolls =
+      game?.settings?.get(MODULE_ID, SETTINGS.INTERCEPT_SECRET_ROLLS) ?? false;
+
+    // Player rolls always qualify; NPC / actor-less rolls need interceptGmRolls.
+    // Secret rolls additionally need interceptSecretRolls.
+    const ownerOk = context.isPlayer || interceptGmRolls;
+    const secretOk = !context.isSecret || interceptSecretRolls;
+    const intercept = ownerOk && secretOk;
 
     return { intercept, context };
   }

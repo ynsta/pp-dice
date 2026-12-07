@@ -10,8 +10,9 @@ A roll prompts for manual fulfillment if and only if:
 
 1. `pp-dice` is active (not toggled off).
 2. The roll originates from a **Player Character** (Party member or player-owned character), OR the client setting `interceptGmRolls` is on (then NPC and actor-less GM rolls qualify too).
-3. The roll is **Public** (`publicroll` or v14 `messageMode: "public"`), OR the client setting `interceptSecretRolls` is on (then secret / blind / GM-only / self rolls qualify too).
-4. The roll is not evaluated with `options.allowInteractive === false` (never intercepted, whatever the settings).
+3. The roll is **Public** (`publicroll` or v14 `messageMode: "public"`), OR the client setting `interceptSecretRolls` is on (then secret / blind / GM-only / self rolls qualify too, including rolls evaluated with `options.allowInteractive === false`, which is how PF2e evaluates every blind roll).
+4. The roll is not **silent**: a PF2e/SF2e check whose matched check context has `createMessage === false` (its die is never shown, e.g. pf2e-hud reading each skill modifier for Recall Knowledge) is never intercepted, whatever the settings.
+5. The roll is not a sub-roll evaluated while `pp-dice` is resolving its parent roll.
 
 Both settings are client-scoped, `config: true`, and default to `false`.
 
@@ -20,12 +21,12 @@ Both settings are client-scoped, `config: true`, and default to `false`.
 A roll immediately evaluates via digital RNG without user prompting if:
 
 1. The roll originates from an NPC, a GM-owned non-player actor, or has no actor, and `interceptGmRolls` is off.
-2. The roll is **Secret / Blind** and `interceptSecretRolls` is off (`blindroll`, `gmroll`, v14 `messageMode` of `gm`, `blind`, or `self`, or has the PF2e `secret` trait like Recall Knowledge or Stealth).
+2. The roll is **Secret / Blind** and `interceptSecretRolls` is off (`blindroll`, `gmroll`, v14 `messageMode` of `gm`, `blind`, or `self`, has the PF2e `secret` trait like Recall Knowledge or Stealth, or is evaluated with `options.allowInteractive === false`).
 3. The GM presses `Escape` or `R`, presses `Enter` on an empty input, or clicks "Roll Digital" in the resolver popup (`Space` is suppressed to prevent pausing Foundry).
 4. The user toggles `pp-dice` off via scene controls or shortcut (`Alt+P`).
-5. The roll is an internal sub-roll belonging to a parent roll (`roll._root` is present).
+5. The roll is an internal sub-roll belonging to a parent roll (`roll._root` is present), or is evaluated while `pp-dice` is running the native evaluation of a roll it already resolved (physical values, digital choice or resolver error).
 6. The roll is evaluated with `minimize` or `maximize` (preview rolls, e.g. damage min/max), which never need physical dice.
-7. The roll is evaluated with `options.allowInteractive === false` (checked explicitly in `ContextManager.shouldIntercept`, independent of `interceptSecretRolls`).
+7. The roll is **silent**: PF2e/SF2e check context with `createMessage === false` (checked in `ContextManager.shouldIntercept`, independent of both settings).
 
 ### 3.5 Initiative Roll Interception
 
@@ -42,7 +43,7 @@ Initiative rolls initiated from the Combat Tracker or character sheets are selec
 
 Injected values replace the raw die face results within the `DiceTerm` objects (`active: true`), without prematurely setting `_evaluated = true`. This preserves term state so Foundry's native modifier evaluation (`_evaluateModifiers()`) handles keep/drop (`kh`/`kl`) and other dice modifiers faithfully without bypass. Foundry's Abstract Syntax Tree (AST) and system modifiers (such as PF2e Multiple Attack Penalty, ability modifiers, and item bonuses) are computed on the resulting sum without modification to game logic.
 
-If an error occurs while awaiting user input in the resolver, the system safely falls back to digital RNG. Every digital fallback (resolver error, or GM choosing digital) evaluates the roll non-interactively (`allowInteractive: false`) so sub-rolls evaluated inside it bypass interception instead of deadlocking on the prompt queue held by their parent. If native roll evaluation fails after values have been injected, errors bubble without retrying on mutated state.
+If an error occurs while awaiting user input in the resolver, the system safely falls back to digital RNG. Every evaluation that follows a prompt (physical values, resolver error, or GM choosing digital) runs non-interactively (`allowInteractive: false`) and marks `pp-dice` as resolving, so sub-rolls evaluated inside it bypass interception instead of deadlocking on the prompt queue held by their parent. If native roll evaluation fails after values have been injected, errors bubble without retrying on mutated state.
 
 ## 5. Advanced Mechanics
 

@@ -6,6 +6,28 @@ import { FoundryDiceTerm, FoundryRoll } from '../types/foundry';
 // Sequential promise queue to prevent overlapping dialogs during AoE / multi-target checks
 let queueChain: Promise<void> = Promise.resolve();
 
+// Number of native evaluations currently running for rolls pp-dice already resolved.
+// Rolls evaluated while it is > 0 are sub-rolls of those rolls: they must not prompt,
+// otherwise they would wait on the queue slot held by their own parent (deadlock).
+let resolvingDepth = 0;
+
+/** Current resolving depth; exposed for tests. */
+export function getResolvingDepth(): number {
+  return resolvingDepth;
+}
+
+async function evaluateResolved(
+  wrapped: (opts?: any) => Promise<any>,
+  options: Record<string, any>
+): Promise<any> {
+  resolvingDepth++;
+  try {
+    return await wrapped({ ...options, allowInteractive: false });
+  } finally {
+    resolvingDepth--;
+  }
+}
+
 export function extractDiceTerms(terms: any[]): FoundryDiceTerm[] {
   const diceTerms: FoundryDiceTerm[] = [];
 
@@ -35,6 +57,11 @@ export async function interceptRollEvaluation(
 ): Promise<any> {
   // Preview rolls (minimize/maximize) never need physical dice
   if (options.minimize || options.maximize) {
+    return wrapped(options);
+  }
+
+  // Skip sub-rolls evaluated while pp-dice resolves their parent roll
+  if (resolvingDepth > 0) {
     return wrapped(options);
   }
 
@@ -72,12 +99,12 @@ export async function interceptRollEvaluation(
     } catch (err) {
       console.error(`[${MODULE_ID}] Error during physical roll interception:`, err);
       // On resolver error, fall back to digital roll rather than breaking the game
-      return await wrapped({ ...options, allowInteractive: false });
+      return await evaluateResolved(wrapped, options);
     }
 
     if (resolution.isDigital || !resolution.values) {
-      // GM selected digital roll fallback; non-interactive so sub-rolls do not re-enter the queue
-      return await wrapped({ ...options, allowInteractive: false });
+      // GM selected digital roll fallback; sub-rolls bypass the queue via resolvingDepth
+      return await evaluateResolved(wrapped, options);
     }
 
     // Inject physical values into DiceTerms
@@ -89,7 +116,7 @@ export async function interceptRollEvaluation(
 
     // Call wrapped with allowInteractive: false so core resolver doesn't trigger,
     // and AST evaluation computes the final total and modifiers
-    return await wrapped({ ...options, allowInteractive: false });
+    return await evaluateResolved(wrapped, options);
   } finally {
     finishTask();
   }

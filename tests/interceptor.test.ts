@@ -7,6 +7,7 @@ import {
   getPf2eActiveCheckContext,
   setPf2eActiveCheckContext,
   clearPf2eActiveCheckContext,
+  getResolvingDepth,
 } from '../src/core/interceptor';
 import { contextManager } from '../src/core/context-manager';
 import { PPDiceResolver } from '../src/ui/pp-dice-resolver';
@@ -317,6 +318,72 @@ describe('Dice Interceptor Engine', () => {
 
     expect(result).toBe('roll-result');
     expect(shouldInterceptSpy).toHaveBeenCalled();
+  });
+
+  it('bypasses sub-rolls evaluated re-entrantly while a parent roll is being resolved', async () => {
+    const shouldInterceptSpy = vi.spyOn(contextManager, 'shouldIntercept').mockReturnValue({
+      intercept: true,
+      context: { isPlayer: true, isSecret: false },
+    });
+
+    const d20Term: any = { faces: 20, number: 1 };
+    const parentRoll: any = { formula: '1d20', terms: [d20Term] };
+    const valuesMap = new Map();
+    valuesMap.set(d20Term, [12]);
+
+    const awaitInputSpy = vi
+      .spyOn(PPDiceResolver.prototype, 'awaitInput')
+      .mockResolvedValue({ isDigital: false, values: valuesMap });
+
+    // Sub-roll that would otherwise be intercepted (no _root, interactive options)
+    const subRoll: any = { formula: '1d6', terms: [{ faces: 6, number: 1 }] };
+    const subWrapped = vi.fn().mockResolvedValue('sub-result');
+
+    const parentWrapped = vi.fn().mockImplementation(async () => {
+      const sub = await interceptRollEvaluation(subRoll, subWrapped, {});
+      return { total: 12, sub };
+    });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('deadlock: parent roll never resolved')), 1000);
+    });
+
+    try {
+      const result: any = await Promise.race([
+        interceptRollEvaluation(parentRoll, parentWrapped),
+        timeout,
+      ]);
+      expect(result).toEqual({ total: 12, sub: 'sub-result' });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    expect(subWrapped).toHaveBeenCalledWith({});
+    expect(shouldInterceptSpy).toHaveBeenCalledOnce();
+    expect(awaitInputSpy).toHaveBeenCalledOnce();
+    expect(getResolvingDepth()).toBe(0);
+  });
+
+  it('resets the resolving depth when wrapped throws after a prompt', async () => {
+    const shouldInterceptSpy = vi.spyOn(contextManager, 'shouldIntercept').mockReturnValue({
+      intercept: true,
+      context: { isPlayer: true, isSecret: false },
+    });
+    vi.spyOn(PPDiceResolver.prototype, 'awaitInput').mockResolvedValue({ isDigital: true });
+
+    const mockRoll: any = { formula: '1d20', terms: [{ faces: 20, number: 1 }] };
+    const failingWrapped = vi.fn().mockRejectedValue(new Error('evaluation failure'));
+
+    await expect(interceptRollEvaluation(mockRoll, failingWrapped)).rejects.toThrow(
+      'evaluation failure'
+    );
+    expect(getResolvingDepth()).toBe(0);
+
+    // A later roll is evaluated through the normal interception path again
+    const nextRoll: any = { formula: '1d20', terms: [{ faces: 20, number: 1 }] };
+    await interceptRollEvaluation(nextRoll, vi.fn().mockResolvedValue('ok'));
+    expect(shouldInterceptSpy).toHaveBeenCalledTimes(2);
   });
 
   it('does not mutate options.skip3d or roll.ghost during physical roll evaluation (M2)', async () => {

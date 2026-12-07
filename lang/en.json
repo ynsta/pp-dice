@@ -2,6 +2,10 @@
   "PP_DICE": {
     "Enabled": "Physical Dice Interception",
     "EnabledHint": "Enable intercepting public player rolls for manual entry of physical dice.",
+    "InterceptGmRolls": "Intercept GM / NPC Rolls",
+    "InterceptGmRollsHint": "Also prompt for physical dice on GM and NPC rolls (including rolls with no actor). Secret rolls stay digital unless the option below is enabled.",
+    "InterceptSecretRolls": "Intercept Secret Rolls",
+    "InterceptSecretRollsHint": "Also prompt for physical dice on secret, blind, GM-only and self rolls.",
     "ShowChatBadge": "Show Physical Roll Badge",
     "ShowChatBadgeHint": "Display a 'Physical' badge on chat cards when a roll was entered manually.",
     "AnimateDSN": "Animate 3D Dice",

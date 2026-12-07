@@ -24,6 +24,24 @@ Hooks?.once('init', () => {
     default: true,
   });
 
+  game.settings.register(MODULE_ID, SETTINGS.INTERCEPT_GM_ROLLS, {
+    name: 'PP_DICE.InterceptGmRolls',
+    hint: 'PP_DICE.InterceptGmRollsHint',
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: false,
+  });
+
+  game.settings.register(MODULE_ID, SETTINGS.INTERCEPT_SECRET_ROLLS, {
+    name: 'PP_DICE.InterceptSecretRolls',
+    hint: 'PP_DICE.InterceptSecretRollsHint',
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: false,
+  });
+
   // 2. Chat Badge setting
   game.settings.register(MODULE_ID, SETTINGS.SHOW_CHAT_BADGE, {
     name: 'PP_DICE.ShowChatBadge',

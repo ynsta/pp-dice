@@ -326,6 +326,93 @@ describe('ContextManager & Providers', () => {
     expect(npcResult.context.isPlayer).toBe(false);
   });
 
+  describe('shouldIntercept GM and secret settings', () => {
+    beforeEach(() => {
+      // Drop globals leaked by earlier tests so actor-less rolls stay actor-less.
+      delete (globalThis as any).ui;
+    });
+
+    const setSettings = (overrides: Record<string, boolean>) => {
+      mockGame.settings.get = (module: string, setting: string) => {
+        if (module !== MODULE_ID) return null;
+        if (setting in overrides) return overrides[setting];
+        if (setting === SETTINGS.ENABLED) return true;
+        return false;
+      };
+    };
+    const npcRoll = () => ({
+      data: {
+        actor: { uuid: 'Actor.dragon', id: 'dragon', name: 'Red Dragon', type: 'npc' },
+      },
+      options: {},
+    });
+    const playerRoll = (options: Record<string, any> = {}) => ({
+      data: {
+        actor: { uuid: 'Actor.valeros', id: 'valeros', name: 'Valeros', hasPlayerOwner: true },
+      },
+      options,
+    });
+    const secretOptions = { action: 'recall-knowledge', domains: ['secret'] };
+
+    it('intercepts NPC rolls only with interceptGmRolls', () => {
+      setSettings({});
+      expect(contextManager.shouldIntercept(npcRoll()).intercept).toBe(false);
+      setSettings({ [SETTINGS.INTERCEPT_GM_ROLLS]: true });
+      expect(contextManager.shouldIntercept(npcRoll()).intercept).toBe(true);
+    });
+
+    it('intercepts actor-less rolls with interceptGmRolls', () => {
+      const roll = { formula: '1d20', data: {}, options: {} };
+      setSettings({});
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(false);
+      setSettings({ [SETTINGS.INTERCEPT_GM_ROLLS]: true });
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(true);
+    });
+
+    it('intercepts secret player rolls only with interceptSecretRolls', () => {
+      setSettings({});
+      expect(contextManager.shouldIntercept(playerRoll(secretOptions)).intercept).toBe(false);
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      expect(contextManager.shouldIntercept(playerRoll(secretOptions)).intercept).toBe(true);
+    });
+
+    it('requires both settings for secret NPC rolls', () => {
+      const roll = { ...npcRoll(), options: secretOptions };
+      setSettings({ [SETTINGS.INTERCEPT_GM_ROLLS]: true });
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(false);
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(false);
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(true);
+    });
+
+    it('never intercepts allowInteractive false rolls', () => {
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      expect(
+        contextManager.shouldIntercept(playerRoll(), { allowInteractive: false }).intercept
+      ).toBe(false);
+      expect(contextManager.shouldIntercept(npcRoll(), { allowInteractive: false }).intercept).toBe(
+        false
+      );
+    });
+
+    it('never intercepts when module disabled', () => {
+      setSettings({
+        [SETTINGS.ENABLED]: false,
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      expect(contextManager.shouldIntercept(playerRoll()).intercept).toBe(false);
+      expect(contextManager.shouldIntercept(npcRoll()).intercept).toBe(false);
+    });
+  });
+
   it('generic provider falls back correctly when not in PF2e', () => {
     mockGame.system.id = 'dnd5e';
     const generic = new GenericContextProvider();

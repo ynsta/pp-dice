@@ -90,6 +90,13 @@ The module automatically identifies who is rolling:
 - **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception, Sense Motive) $\rightarrow$ **Digital Roll**. Evaluated with standard digital RNG so neither the GM nor players accidentally reveal secret information.
 - **NPC & Monster Rolls** $\rightarrow$ **Digital Roll**. Enemy turns remain instant and automated.
 
+Two optional client settings (both off by default) extend interception:
+
+- **Intercept GM / NPC Rolls** (`interceptGmRolls`): NPC rolls and rolls with no actor (such as a GM `/r 1d20`) also open the dialog.
+- **Intercept Secret Rolls** (`interceptSecretRolls`): secret, blind, GM-only and self rolls also open the dialog. A secret NPC roll needs both settings.
+
+Internal non-interactive evaluations (`allowInteractive: false`) are never intercepted.
+
 ---
 
 ## 5. Using the Dice Input Dialog

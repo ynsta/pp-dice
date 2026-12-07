@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **GM / NPC Roll Interception (optional):** New client setting `interceptGmRolls` (default off) prompts for physical dice on NPC and actor-less GM rolls too.
+- **Secret Roll Interception (optional):** New client setting `interceptSecretRolls` (default off) prompts for physical dice on secret, blind, GM-only and self rolls too.
+
 ## [1.0.13] - 2026-09-24
 
 ### Added

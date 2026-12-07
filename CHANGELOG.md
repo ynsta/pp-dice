@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Blind Rolls with Secret Interception:** Rolls evaluated non-interactively (`allowInteractive: false`, how PF2e evaluates every blind roll, e.g. Recall Knowledge from pf2e-hud) are now treated as secret and prompted when `interceptSecretRolls` is on, instead of always rolling digitally.
+- **Silent PF2e/SF2e Checks:** Checks run with `createMessage: false` (die never shown, e.g. pf2e-hud reading skill modifiers) are never intercepted.
+- **Sub-Roll Re-entrancy:** Sub-rolls evaluated while a roll is being resolved now bypass interception through an explicit resolving counter rather than relying on `allowInteractive: false`.
+
 ## [1.0.14] - 2026-12-07
 
 ### Added

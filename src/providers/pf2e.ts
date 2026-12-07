@@ -125,6 +125,9 @@ export class PF2eContextProvider implements RollContextProvider {
     const isFortune = this.detectFortune(roll);
     const isMisfortune = this.detectMisfortune(roll);
 
+    // 7. Silent checks (no chat message): their die is never shown, e.g. modifier-only rolls
+    const isSilent = (roll as any)._pf2eContext?.createMessage === false;
+
     return {
       actor,
       token,
@@ -135,6 +138,7 @@ export class PF2eContextProvider implements RollContextProvider {
       sourceSystem: game?.system?.id ?? 'pf2e',
       isFortune,
       isMisfortune,
+      isSilent,
     };
   }
 

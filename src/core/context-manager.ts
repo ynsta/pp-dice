@@ -57,14 +57,6 @@ export class ContextManager {
       };
     }
 
-    // Non-interactive evaluations (sub-rolls, already fulfilled rolls) never prompt.
-    if (options?.allowInteractive === false) {
-      return {
-        intercept: false,
-        context: { isPlayer: false, isSecret: false },
-      };
-    }
-
     const context = this.resolve(roll, options);
 
     const interceptGmRolls = game?.settings?.get(MODULE_ID, SETTINGS.INTERCEPT_GM_ROLLS) ?? false;
@@ -72,10 +64,11 @@ export class ContextManager {
       game?.settings?.get(MODULE_ID, SETTINGS.INTERCEPT_SECRET_ROLLS) ?? false;
 
     // Player rolls always qualify; NPC / actor-less rolls need interceptGmRolls.
-    // Secret rolls additionally need interceptSecretRolls.
+    // Secret rolls (incl. blind / allowInteractive: false) additionally need interceptSecretRolls.
     const ownerOk = context.isPlayer || interceptGmRolls;
     const secretOk = !context.isSecret || interceptSecretRolls;
-    const intercept = ownerOk && secretOk;
+    // Silent rolls (no chat message, die never shown) never prompt.
+    const intercept = !context.isSilent && ownerOk && secretOk;
 
     return { intercept, context };
   }

@@ -31,7 +31,8 @@ flowchart TD
 - **`PF2eContextProvider`**:
   - Direct integration with PF2e Party: `game.actors.party.members`, `actor.parties`, and `actor.system.details.alliance === "party"`.
   - Actor resolution hierarchy: roll data actor/token -> active check context (`getPf2eActiveCheckContext(actor)`) -> Actor/Scene UUID from `roll.options.identifier` via `fromUuidSync` -> controlled token -> assigned character -> item identifier -> open sheet in `ui.windows`.
-  - Secrecy inspection: checks `roll.options.domains`, `roll.options.traits` for `"secret"`, and message modes (`"blind"`, `"gm"`, `"self"`).
+  - Secrecy inspection: checks `roll.options.domains`, `roll.options.traits` for `"secret"`, message modes (`"blind"`, `"gm"`, `"self"`), and `options.allowInteractive === false` (PF2e blind rolls).
+  - Silent check detection: `isSilent` is set when the matched check context (`roll._pf2eContext`) has `createMessage === false`; `ContextManager.shouldIntercept` never intercepts silent rolls.
   - Fortune/Misfortune inspection: checks `roll.options.rollTwice` and `DiceTerm.modifiers` (`kh`/`kl`) on d20 terms.
   - Initiative detection: resolves title as `"<Actor Name> — Initiative"` and tags `action: "initiative"`.
 - **`GenericContextProvider`**:
@@ -46,6 +47,7 @@ flowchart TD
   - Wraps `(game.pf2e ?? game.sf2e).Check.roll` to preserve active check context during evaluation (a list of in-flight contexts: each call pushes its own and removes exactly that one when done; with several in flight, lookup matches by actor `uuid`/`id`) and populate `context.identifier` with `context.actor.uuid`.
   - Registered idempotently on both `init` and `ready` hooks to defend against late-initializing systems.
 - **Sub-Roll Bypass**: Bypasses rolls with `_root` set to avoid prompting for internal sub-rolls.
+- **Re-entrancy Bypass (`resolvingDepth`)**: Module-level counter incremented around every `wrapped(...)` call made after a prompt (physical path, digital fallback, resolver error) and decremented in `finally`. While it is above zero, `interceptRollEvaluation` evaluates any roll natively, so sub-rolls of a roll being resolved never wait on the queue slot held by their parent.
 - **Sequential Promise Queue (`queueChain`)**: Prevents overlapping modals when multiple checks or initiatives trigger simultaneously ("Roll All PCs" / AoE saves).
 - **Term Injection (`applyPhysicalResults`)**: Replaces `results` array on target `DiceTerm` instances with active results (leaving `_evaluated` for Foundry's native modifier evaluation), and passes `allowInteractive: false` to the wrapped evaluation.
 

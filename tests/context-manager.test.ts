@@ -3,6 +3,7 @@ import { ContextManager } from '../src/core/context-manager';
 import { PF2eContextProvider } from '../src/providers/pf2e';
 import { GenericContextProvider } from '../src/providers/generic';
 import { MODULE_ID, SETTINGS } from '../src/constants';
+import { setPf2eActiveCheckContext, clearPf2eActiveCheckContext } from '../src/core/interceptor';
 
 describe('ContextManager & Providers', () => {
   let contextManager: ContextManager;
@@ -389,17 +390,69 @@ describe('ContextManager & Providers', () => {
       expect(contextManager.shouldIntercept(roll).intercept).toBe(true);
     });
 
-    it('never intercepts allowInteractive false rolls', () => {
-      setSettings({
-        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
-        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
-      });
+    it('does not intercept allowInteractive false rolls without interceptSecretRolls', () => {
+      setSettings({ [SETTINGS.INTERCEPT_GM_ROLLS]: true });
       expect(
         contextManager.shouldIntercept(playerRoll(), { allowInteractive: false }).intercept
       ).toBe(false);
       expect(contextManager.shouldIntercept(npcRoll(), { allowInteractive: false }).intercept).toBe(
         false
       );
+    });
+
+    it('intercepts allowInteractive false (blind) player rolls with interceptSecretRolls', () => {
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      const result = contextManager.shouldIntercept(playerRoll(), { allowInteractive: false });
+      expect(result.intercept).toBe(true);
+      expect(result.context.isSecret).toBe(true);
+      // NPC blind rolls still need interceptGmRolls as well
+      expect(contextManager.shouldIntercept(npcRoll(), { allowInteractive: false }).intercept).toBe(
+        false
+      );
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      expect(contextManager.shouldIntercept(npcRoll(), { allowInteractive: false }).intercept).toBe(
+        true
+      );
+    });
+
+    it('never intercepts silent PF2e checks (createMessage: false), even with both settings on', () => {
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      const roll: any = playerRoll(secretOptions);
+      roll._pf2eContext = { createMessage: false, messageMode: 'blind' };
+      const result = contextManager.shouldIntercept(roll, { allowInteractive: false });
+      expect(result.intercept).toBe(false);
+      expect(result.context.isSilent).toBe(true);
+    });
+
+    it('flags silent rolls from the active PF2e check context', () => {
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      const checkContext = { createMessage: false, skipDialog: true };
+      setPf2eActiveCheckContext(checkContext);
+      try {
+        const result = contextManager.shouldIntercept(playerRoll(), { allowInteractive: false });
+        expect(result.intercept).toBe(false);
+        expect(result.context.isSilent).toBe(true);
+      } finally {
+        clearPf2eActiveCheckContext(checkContext);
+      }
+    });
+
+    it('does not flag checks that create a message as silent', () => {
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      const roll: any = playerRoll(secretOptions);
+      roll._pf2eContext = { createMessage: true };
+      const result = contextManager.shouldIntercept(roll);
+      expect(result.intercept).toBe(true);
+      expect(result.context.isSilent).toBeFalsy();
     });
 
     it('never intercepts when module disabled', () => {

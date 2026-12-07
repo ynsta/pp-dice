@@ -14,7 +14,7 @@ while Recall Knowledge from the PF2e sheet does.
   `chat-log.ts:81`. So blind PF2e checks can never be intercepted.
 - pf2e-hud `src/actions/recall-knowledge.ts`: rolls `new Roll("1d20").evaluate({ allowInteractive: false })`
   (the die shown to the GM), then calls `statistic.roll({ createMessage: false, messageMode: "blind",
-  skipDialog: true })` once per skill/lore only to read each total modifier; the die results of
+skipDialog: true })` once per skill/lore only to read each total modifier; the die results of
   those checks are discarded.
 - The `allowInteractive === false` bypass was added only to protect sub-rolls evaluated inside a
   roll pp-dice is already resolving (they inherit the parent's options and would deadlock on the

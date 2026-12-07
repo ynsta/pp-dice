@@ -2,7 +2,7 @@
 
 ## Overview
 
-`pp-dice` (Physical Play Dice) is a Foundry VTT v14 module developed inside WSL 2 and synchronized to a Windows Foundry installation.
+`pp-dice` (Physical Play Dice) is a Foundry VTT v14 module developed inside WSL 2 against a local Foundry VTT Node.js server (see `docs/dev/local-foundry-server.md`).
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@
 
 ## Development Loop
 
-- **Watch & Sync**: Run continuous compilation and auto-sync to Windows Foundry:
+- **Watch & Sync**: Run continuous compilation and auto-sync to the local Foundry data folder:
   ```bash
   npm run dev
   ```

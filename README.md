@@ -28,6 +28,7 @@ While **system-agnostic** (supporting core Foundry rolls on any system), `pp-dic
   - **Public Player Rolls** (Attacks, Saves, Skills, Perception, Initiative, Damage) $\rightarrow$ Fast popup on GM screen to input physical dice.
   - **Secret / Blind Rolls** (Recall Knowledge, Stealth, Secret Perception) $\rightarrow$ Automatically rolls digital RNG (keeps results hidden), unless **Intercept Secret Rolls** is enabled.
   - **NPC & Monster Rolls** $\rightarrow$ Automatically rolls digital RNG, unless **Intercept GM / NPC Rolls** is enabled.
+  - **Inline rolls** in journals and descriptions (`[[1d20]]`) never prompt.
 - **Keyboard-First Dialog**:
   - Automatically focuses the primary die input.
   - Press `Enter` with values to confirm physical roll.
@@ -76,13 +77,13 @@ https://github.com/ynsta/pp-dice/releases/latest/download/module.json
 
 ### Dev Workflow & Build
 
-Developed in WSL 2 with live synchronization to Windows Foundry.
+Developed in WSL 2 against a local Foundry VTT Node.js server; `npm run dev` syncs the build into the Foundry data folder set in `foundryconfig.json`. See [`docs/dev/`](docs/dev/00-index.md).
 
 ```bash
 # Install dependencies
 npm install
 
-# Dev loop with auto-sync to Windows Foundry
+# Dev loop with auto-sync to the local Foundry data folder
 npm run dev
 
 # Run unit tests (Vitest)

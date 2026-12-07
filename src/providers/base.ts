@@ -9,7 +9,7 @@ export interface RollEvaluationContext {
   sourceSystem?: string;
   isFortune?: boolean;
   isMisfortune?: boolean;
-  /** Roll whose result is never shown (e.g. PF2e check with createMessage: false); never prompted. */
+  /** Roll whose die is never shown (pf2e-hud Recall Knowledge modifier-only checks); never prompted. */
   isSilent?: boolean;
 }
 

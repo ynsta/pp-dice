@@ -67,7 +67,7 @@ export class ContextManager {
     // Secret rolls (incl. blind / allowInteractive: false) additionally need interceptSecretRolls.
     const ownerOk = context.isPlayer || interceptGmRolls;
     const secretOk = !context.isSecret || interceptSecretRolls;
-    // Silent rolls (no chat message, die never shown) never prompt.
+    // Silent rolls (die never shown, e.g. pf2e-hud Recall Knowledge modifier checks) never prompt.
     const intercept = !context.isSilent && ownerOk && secretOk;
 
     return { intercept, context };

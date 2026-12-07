@@ -418,24 +418,35 @@ describe('ContextManager & Providers', () => {
       );
     });
 
-    it('never intercepts silent PF2e checks (createMessage: false), even with both settings on', () => {
+    const recallKnowledgeOptions = () => new Set(['action:recall-knowledge', 'secret']);
+
+    it('never intercepts silent pf2e-hud Recall Knowledge checks, even with both settings on', () => {
       setSettings({
         [SETTINGS.INTERCEPT_GM_ROLLS]: true,
         [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
       });
       const roll: any = playerRoll(secretOptions);
-      roll._pf2eContext = { createMessage: false, messageMode: 'blind' };
+      roll._pf2eContext = {
+        createMessage: false,
+        messageMode: 'blind',
+        options: recallKnowledgeOptions(),
+      };
       const result = contextManager.shouldIntercept(roll, { allowInteractive: false });
       expect(result.intercept).toBe(false);
       expect(result.context.isSilent).toBe(true);
     });
 
-    it('flags silent rolls from the active PF2e check context', () => {
+    it('flags silent rolls from the active PF2e check context (options as array)', () => {
       setSettings({
         [SETTINGS.INTERCEPT_GM_ROLLS]: true,
         [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
       });
-      const checkContext = { createMessage: false, skipDialog: true };
+      const checkContext = {
+        createMessage: false,
+        messageMode: 'blind',
+        skipDialog: true,
+        options: ['action:recall-knowledge'],
+      };
       setPf2eActiveCheckContext(checkContext);
       try {
         const result = contextManager.shouldIntercept(playerRoll(), { allowInteractive: false });
@@ -444,6 +455,78 @@ describe('ContextManager & Providers', () => {
       } finally {
         clearPf2eActiveCheckContext(checkContext);
       }
+    });
+
+    it('resolves every parallel pf2e-hud check sharing one identifier to a silent context', () => {
+      setSettings({
+        [SETTINGS.INTERCEPT_GM_ROLLS]: true,
+        [SETTINGS.INTERCEPT_SECRET_ROLLS]: true,
+      });
+      const actor = mockGame.actors.party.members[0];
+      const contexts = ['arcana', 'nature', 'religion', 'society'].map((skill) => ({
+        actor,
+        identifier: 'Actor.valeros',
+        type: 'skill-check',
+        skill,
+        createMessage: false,
+        messageMode: 'blind',
+        skipDialog: true,
+        options: recallKnowledgeOptions(),
+      }));
+      contexts.forEach((ctx) => setPf2eActiveCheckContext(ctx));
+      try {
+        for (let i = 0; i < contexts.length; i++) {
+          // PF2e CheckRoll: empty roll data, identifier/type copied into roll options
+          const roll: any = {
+            formula: '1d20+7',
+            data: {},
+            options: { identifier: 'Actor.valeros', type: 'skill-check' },
+          };
+          const result = contextManager.shouldIntercept(roll, { allowInteractive: false });
+          expect(result.context.isSilent).toBe(true);
+          expect(result.intercept).toBe(false);
+        }
+      } finally {
+        clearPf2eActiveCheckContext();
+      }
+    });
+
+    it('intercepts Craft-like createMessage: false checks that are not blind', () => {
+      setSettings({});
+      const roll: any = playerRoll({ action: 'craft' });
+      roll._pf2eContext = {
+        createMessage: false,
+        messageMode: 'public',
+        options: new Set(['action:craft']),
+      };
+      const result = contextManager.shouldIntercept(roll);
+      expect(result.intercept).toBe(true);
+      expect(result.context.isSilent).toBeFalsy();
+    });
+
+    it('intercepts blind createMessage: false checks without the recall-knowledge option', () => {
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      const roll: any = playerRoll();
+      roll._pf2eContext = {
+        createMessage: false,
+        messageMode: 'blind',
+        options: new Set(['action:repair']),
+      };
+      const result = contextManager.shouldIntercept(roll, { allowInteractive: false });
+      expect(result.intercept).toBe(true);
+      expect(result.context.isSilent).toBeFalsy();
+      expect(result.context.isSecret).toBe(true);
+    });
+
+    it('treats GM secret checks (context messageMode "gm") as secret', () => {
+      const roll: any = playerRoll({ action: 'sense-motive' });
+      roll._pf2eContext = { createMessage: true, messageMode: 'gm' };
+      setSettings({});
+      const off = contextManager.shouldIntercept(roll);
+      expect(off.intercept).toBe(false);
+      expect(off.context.isSecret).toBe(true);
+      setSettings({ [SETTINGS.INTERCEPT_SECRET_ROLLS]: true });
+      expect(contextManager.shouldIntercept(roll).intercept).toBe(true);
     });
 
     it('does not flag checks that create a message as silent', () => {

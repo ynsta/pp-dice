@@ -2,6 +2,23 @@ import { RollContextProvider, RollEvaluationContext } from './base';
 import { isSecretRoll, isFortuneRoll, isMisfortuneRoll } from '../core/roll-helpers';
 import { getPf2eActiveCheckContext } from '../core/interceptor';
 
+// Option pf2e-hud puts on the per-skill checks it runs only to read each Recall Knowledge modifier
+const RECALL_KNOWLEDGE_OPTION = 'action:recall-knowledge';
+
+/**
+ * A check whose die is never shown: pf2e-hud Recall Knowledge modifier-only checks
+ * (no chat message, blind, recall-knowledge option). Other createMessage: false checks
+ * (Craft, Repair, ...) still use their die and stay interceptable.
+ */
+function isSilentCheck(checkContext: any): boolean {
+  if (!checkContext) return false;
+  if (checkContext.createMessage !== false || checkContext.messageMode !== 'blind') return false;
+  const opts = checkContext.options;
+  if (opts instanceof Set) return opts.has(RECALL_KNOWLEDGE_OPTION);
+  if (Array.isArray(opts)) return opts.includes(RECALL_KNOWLEDGE_OPTION);
+  return false;
+}
+
 export class PF2eContextProvider implements RollContextProvider {
   name = 'pf2e';
 
@@ -31,8 +48,8 @@ export class PF2eContextProvider implements RollContextProvider {
       }
     }
 
-    // Check active check context from Check.roll wrapper
-    const activeCheck = getPf2eActiveCheckContext(actor);
+    // Check active check context from Check.roll wrapper (matched by roll identifier, then actor)
+    const activeCheck = getPf2eActiveCheckContext(actor, roll);
     if (activeCheck && !(roll as any)._pf2eContext) {
       (roll as any)._pf2eContext = activeCheck;
     }
@@ -100,11 +117,23 @@ export class PF2eContextProvider implements RollContextProvider {
       }
     }
 
+    // No context matched yet: re-query now that later fallbacks may have found the actor
+    if (actor && !(roll as any)._pf2eContext) {
+      const lateCheck = getPf2eActiveCheckContext(actor, roll);
+      if (lateCheck) {
+        (roll as any)._pf2eContext = lateCheck;
+      }
+    }
+    const checkContext = (roll as any)._pf2eContext;
+
     // 2. Check Party & Player Membership
     const isPlayer = this.isPlayerActor(actor);
 
     // 3. Check Secrecy
-    const isSecret = this.isSecretRoll(roll, options);
+    // PF2e evaluates GM secret checks with messageMode "gm" on the check context only
+    const isSecret =
+      this.isSecretRoll(roll, options) ||
+      (typeof checkContext?.messageMode === 'string' && checkContext.messageMode !== 'public');
 
     // 4. Resolve Action
     let action = roll.options?.action ?? (roll as any)._pf2eContext?.action ?? null;
@@ -125,8 +154,8 @@ export class PF2eContextProvider implements RollContextProvider {
     const isFortune = this.detectFortune(roll);
     const isMisfortune = this.detectMisfortune(roll);
 
-    // 7. Silent checks (no chat message): their die is never shown, e.g. modifier-only rolls
-    const isSilent = (roll as any)._pf2eContext?.createMessage === false;
+    // 7. Silent checks: their die is never shown (pf2e-hud Recall Knowledge modifier rolls)
+    const isSilent = isSilentCheck(checkContext);
 
     return {
       actor,

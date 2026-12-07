@@ -46,3 +46,42 @@ skipDialog: true })` once per skill/lore only to read each total modifier; the d
 ## Docs
 
 Spec bypass criteria, design doc, CHANGELOG `[Unreleased]` "### Fixed".
+
+## Revision after independent review (supersedes parts of "Fix" above)
+
+Review findings verified against PF2e source: `check.ts:179` builds `CheckRoll` with empty roll
+data; `check.ts:150-176` copies `context.identifier` / `context.type` into the roll options;
+`crafting/craft.ts:57` uses `createMessage: false` and still uses the die; `check.ts:89` sets
+`messageMode = "gm"` (not `"blind"`) for GM secret checks.
+
+R1. **Context matching by roll** (`src/core/interceptor.ts`, `src/providers/pf2e.ts`):
+`getPf2eActiveCheckContext(actor?, roll?)`. Empty: null. One context: that one. Several:
+first context whose `identifier` equals `roll.options.identifier` (and, when both are
+defined, `type` equals `roll.options.type`); else match by actor uuid/id; else null.
+`PF2eContextProvider.resolveContext` passes the roll, and re-queries after all actor
+fallbacks when no context was matched before.
+R2. **Narrow silent rule**: `isSilent` only when the matched context has
+`createMessage === false` AND `messageMode === "blind"` AND its `options` (Set or array)
+contains `"action:recall-knowledge"` (pf2e-hud Recall Knowledge modifier-only checks).
+Craft / Repair / other `createMessage: false` checks keep being intercepted.
+R3. **No-prompt zones**: counter `noPromptDepth`. Wrap (libWrapper `WRAPPER` when available,
+else monkey-patch guarded by `_ppDiceWrapped`) `foundry.applications.ux.TextEditor.enrichHTML`
+(static, async) and `Roll.simulate` (static, async) to increment/decrement it in `finally`.
+In `interceptRollEvaluation`, bypass when `noPromptDepth > 0 && options.allowInteractive === false`.
+Register alongside the existing interception; skip silently when a target does not exist.
+R4. **Narrow re-entrancy guard**: bypass only when `resolvingDepth > 0 && options.allowInteractive === false`.
+R5. **GM secret checks**: in `PF2eContextProvider`, the roll is secret when `isSecretRoll(...)`
+OR the matched check context has a `messageMode` other than `"public"`.
+
+Tests: N (>= 3) concurrent contexts for the same actor with identical identifier resolve to a
+silent context for every roll; Craft-like `createMessage: false` non-blind check is intercepted;
+blind `createMessage: false` without the recall-knowledge option is intercepted (with secret
+setting on); allowInteractive:false roll inside an enrichHTML / simulate zone is not intercepted
+while an interactive roll inside the zone still is; re-entrancy test updated to pass
+`allowInteractive: false` to the sub-roll, plus an unrelated interactive roll during
+`resolvingDepth > 0` still prompts; GM secret check (`messageMode: "gm"`) is not intercepted
+with `interceptSecretRolls` off and is with it on.
+
+Manual Foundry check before release: pf2e-hud Recall Knowledge with >= 3 skills gives exactly
+one prompt (d20) with `interceptSecretRolls` on and the PC token selected; journal with
+`[[1d20]]` opens without a prompt.

@@ -24,7 +24,8 @@ A roll immediately evaluates via digital RNG without user prompting if:
 3. The GM presses `Escape` or `R`, presses `Enter` on an empty input, or clicks "Roll Digital" in the resolver popup (`Space` is suppressed to prevent pausing Foundry).
 4. The user toggles `pp-dice` off via scene controls or shortcut (`Alt+P`).
 5. The roll is an internal sub-roll belonging to a parent roll (`roll._root` is present).
-6. The roll is evaluated with `options.allowInteractive === false` (checked explicitly in `ContextManager.shouldIntercept`, independent of `interceptSecretRolls`).
+6. The roll is evaluated with `minimize` or `maximize` (preview rolls, e.g. damage min/max), which never need physical dice.
+7. The roll is evaluated with `options.allowInteractive === false` (checked explicitly in `ContextManager.shouldIntercept`, independent of `interceptSecretRolls`).
 
 ### 3.5 Initiative Roll Interception
 
@@ -41,7 +42,7 @@ Initiative rolls initiated from the Combat Tracker or character sheets are selec
 
 Injected values replace the raw die face results within the `DiceTerm` objects (`active: true`), without prematurely setting `_evaluated = true`. This preserves term state so Foundry's native modifier evaluation (`_evaluateModifiers()`) handles keep/drop (`kh`/`kl`) and other dice modifiers faithfully without bypass. Foundry's Abstract Syntax Tree (AST) and system modifiers (such as PF2e Multiple Attack Penalty, ability modifiers, and item bonuses) are computed on the resulting sum without modification to game logic.
 
-If an error occurs while awaiting user input in the resolver, the system safely falls back to digital RNG. If native roll evaluation fails after values have been injected, errors bubble without retrying on mutated state.
+If an error occurs while awaiting user input in the resolver, the system safely falls back to digital RNG. Every digital fallback (resolver error, or GM choosing digital) evaluates the roll non-interactively (`allowInteractive: false`) so sub-rolls evaluated inside it bypass interception instead of deadlocking on the prompt queue held by their parent. If native roll evaluation fails after values have been injected, errors bubble without retrying on mutated state.
 
 ## 5. Advanced Mechanics
 

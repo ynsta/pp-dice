@@ -30,7 +30,7 @@ flowchart TD
 - Pluggable architecture implementing `RollContextProvider` with lazy provider registration to decouple module dependency order.
 - **`PF2eContextProvider`**:
   - Direct integration with PF2e Party: `game.actors.party.members`, `actor.parties`, and `actor.system.details.alliance === "party"`.
-  - Actor resolution hierarchy: roll data actor/token -> active check context (`getPf2eActiveCheckContext()`) -> Actor/Scene UUID from `roll.options.identifier` via `fromUuidSync` -> controlled token -> assigned character -> item identifier -> open sheet in `ui.windows`.
+  - Actor resolution hierarchy: roll data actor/token -> active check context (`getPf2eActiveCheckContext(actor)`) -> Actor/Scene UUID from `roll.options.identifier` via `fromUuidSync` -> controlled token -> assigned character -> item identifier -> open sheet in `ui.windows`.
   - Secrecy inspection: checks `roll.options.domains`, `roll.options.traits` for `"secret"`, and message modes (`"blind"`, `"gm"`, `"self"`).
   - Fortune/Misfortune inspection: checks `roll.options.rollTwice` and `DiceTerm.modifiers` (`kh`/`kl`) on d20 terms.
   - Initiative detection: resolves title as `"<Actor Name> — Initiative"` and tags `action: "initiative"`.
@@ -43,7 +43,7 @@ flowchart TD
 - Wraps `Roll.prototype._evaluate` via `libWrapper` with fallback monkey-patch.
 - **Initiative Wrappers**:
   - Wraps `Combatant.prototype.getInitiativeRoll` to enrich returned roll with `_actor`, `_combatant`, and `options.type = "initiative"`.
-  - Wraps `(game.pf2e ?? game.sf2e).Check.roll` to preserve active check context during evaluation and populate `context.identifier` with `context.actor.uuid`.
+  - Wraps `(game.pf2e ?? game.sf2e).Check.roll` to preserve active check context during evaluation (a list of in-flight contexts: each call pushes its own and removes exactly that one when done; with several in flight, lookup matches by actor `uuid`/`id`) and populate `context.identifier` with `context.actor.uuid`.
   - Registered idempotently on both `init` and `ready` hooks to defend against late-initializing systems.
 - **Sub-Roll Bypass**: Bypasses rolls with `_root` set to avoid prompting for internal sub-rolls.
 - **Sequential Promise Queue (`queueChain`)**: Prevents overlapping modals when multiple checks or initiatives trigger simultaneously ("Roll All PCs" / AoE saves).

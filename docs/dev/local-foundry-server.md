@@ -6,7 +6,7 @@ Foundry VTT runs from its **Node.js** build inside WSL, next to the source code,
 from the Windows browser at `http://localhost:30000` (WSL 2 forwards `localhost`).
 
 ```text
-~/Work/foundry-dev/
+~/Work/foundry/foundry-dev/
 ├── app/        # Foundry VTT Node.js build (unzipped FoundryVTT-Node-<build>.zip)
 ├── node/       # Node.js version required by Foundry (see app/package.json "engines")
 ├── data/       # Foundry user data: Config/, Data/{modules,systems,worlds}, Logs/
@@ -33,7 +33,7 @@ for a local-only server.
 `vite.config.ts` reads the gitignored `foundryconfig.json` (copy `foundryconfig.json.example`):
 
 ```json
-{ "dataPath": "/home/<user>/Work/foundry-dev/data/Data" }
+{ "dataPath": "/home/<user>/Work/foundry/foundry-dev/data/Data" }
 ```
 
 Every build copies `dist/` into `<dataPath>/modules/pp-dice`. In watch mode:

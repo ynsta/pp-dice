@@ -102,7 +102,7 @@ Default = feature branches, even solo. `main` reserved for reviewed merged work.
 - Create from up-to-date base: `git fetch origin && git switch -c feat/<topic> origin/main`.
 - **Tier B/C:** feature branch mandatory. Never push direct to `main`.
 - Exception for the Renovate bot only: its update PRs may be merged by the bot itself once
-  CI is green, when its policy marks the update for automerge (digest and patch updates).
+  CI is green, when its policy marks the update for automerge (digest, pinDigest and patch updates).
   Humans and agents keep the feature branch + PR rule. Renovate is self-hosted by the
   repository owner and its configuration lives outside this repository; the release and
   foundry-publish workflows stay manual.
